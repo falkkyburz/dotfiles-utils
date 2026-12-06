@@ -164,15 +164,14 @@ audio_device() {
 }
 
 layout_action() {
-    local workspace id
+    local workspace name
     workspace=$(hyprctl activeworkspace -j) || return
     if [[ "$1" == status ]]; then
         jq -er '.tiledLayout | select(type == "string" and length > 0)' <<< "$workspace"
         return
     fi
-    id=$(jq -er '.id | select(type == "number" and . == floor)' <<< "$workspace") || return
-    [[ "$id" =~ ^-?[0-9]+$ ]] || { fail 'invalid workspace ID'; return 1; }
-    hyprctl eval "hl.workspace_rule({ workspace = \"$id\", layout = \"$1\" })"
+    name=$(jq -er '.name | select(type == "string" and length > 0) | select(test("[[:cntrl:]]") | not) | @json' <<< "$workspace") || return
+    hyprctl eval "hl.workspace_rule({ workspace = $name, layout = \"$1\" })"
 }
 
 display_action() {

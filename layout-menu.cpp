@@ -19,20 +19,20 @@ int main()
     const std::string currentLayout = ui::readCommandOutput(ui::sysCommand("layout status"));
     int selected = 0;
     if (currentLayout == "master") {
-        selected = 1;
+        selected = 3;
     } else if (currentLayout == "scrolling") {
         selected = 2;
     } else if (currentLayout == "monocle") {
-        selected = 3;
+        selected = 1;
     }
 
     return ui::runButtonMenu(
         "layout-menu", 240, 280,
         {
             {"Dwindle", [] { setLayout("dwindle"); }, currentLayout == "dwindle"},
-            {"Master", [] { setLayout("master"); }, currentLayout == "master"},
-            {"Scrolling", [] { setLayout("scrolling"); }, currentLayout == "scrolling"},
             {"Monocle", [] { setLayout("monocle"); }, currentLayout == "monocle"},
+            {"Scrolling", [] { setLayout("scrolling"); }, currentLayout == "scrolling"},
+            {"Master", [] { setLayout("master"); }, currentLayout == "master"},
         },
         selected);
 }

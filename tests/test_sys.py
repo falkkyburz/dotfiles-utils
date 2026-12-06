@@ -149,11 +149,11 @@ class SysRouting(unittest.TestCase):
             f'print(json.dumps({data!r}) if sys.argv[1] != "eval" else json.dumps(sys.argv[1:]))\n')
 
     def test_layout_and_display(self):
-        self.hypr_mock({'id': -99, 'tiledLayout': 'scrolling'})
+        self.hypr_mock({'id': -99, 'name': 'work', 'tiledLayout': 'scrolling'})
         self.assertEqual(self.run_sys('layout', 'status').stdout, 'scrolling\n')
         result = self.run_sys('layout', 'master')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn('workspace = "-99", layout = "master"', json.loads(result.stdout)[1])
+        self.assertIn('workspace = "work", layout = "master"', json.loads(result.stdout)[1])
         self.hypr_mock([{'name': 'eDP-1'}, {'name': 'DP-1'}])
         for mode in ('internal', 'external', 'extend', 'mirror'):
             result = self.run_sys('display', mode)

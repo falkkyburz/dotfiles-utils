@@ -1,0 +1,149 @@
+#compdef sys
+
+local -a sys_commands
+local group=${words[2]} action=${words[3]:-}
+local position=$CURRENT
+# Colon aliases have one fewer shell word than the spaced form.
+if [[ "$group" == *:* ]]; then
+    action=${group#*:}
+    group=${group%%:*}
+    if (( CURRENT == 2 )); then
+        compset -P '*:'
+        position=3
+    else
+        (( position++ ))
+    fi
+fi
+
+local short_brightness=0
+case "$group" in
+    vol) group=volume ;;
+    bat) group=battery ;;
+    tz) group=timezone ;;
+    bt) group=bluetooth ;;
+    aud) group=audio ;;
+    bright) group=brightness; short_brightness=1 ;;
+    rec) group=record ;;
+    shot) group=screenshot ;;
+esac
+if [[ "$group" == audio ]]; then
+    case "$action" in out) action=output ;; in) action=input ;; vol) action=volume ;; esac
+fi
+
+if (( position == 2 )); then
+    sys_commands=(
+        'lock:Lock session or choose a session action'
+        'suspend:Suspend system' 'hibernate:Hibernate system'
+        'logout:Log out through hyprshutdown' 'reboot:Reboot system' 'shutdown:Shut down system'
+        'performance:Use performance profile' 'balanced:Use balanced profile'
+        'powersaver:Use power-saver profile' 'power-saver:Use power-saver profile'
+        'keepawake:Inhibit automatic idle' 'allowidle:Release idle inhibitor'
+        'volume:Set speaker volume percentage (0–100)'
+        'power:Power profiles' 'idle:Idle inhibition' 'vpn:VPN and outage notifications'
+        'audio:Audio controls and device selection' 'net:Wi-Fi and network controls'
+        'bluetooth:Bluetooth controls' 'brightness:Backlight brightness'
+        'display:Monitor configuration' 'layout:Open layout-menu or choose a layout'
+        'nightlight:Blue-light filter' 'screenshot:Open screenshot menu or capture'
+        'record:Screen recording' 'status:System overview' 'doctor:Run a diagnostic helper'
+        'vol:Alias for volume' 'bt:Alias for bluetooth' 'aud:Alias for audio'
+        'bright:Brightness controls or percentage' 'rec:Alias for record' 'shot:Alias for screenshot'
+        'battery:Show battery percentage or detailed info' 'bat:Alias for battery'
+        'timezone:Show or set the system time zone' 'tz:Alias for timezone'
+        'update:Upgrade packages with yay and predefined answers'
+        'help:Show usage' '--help:Show usage'
+    )
+elif (( position == 3 )); then
+    case "$group" in
+        battery) sys_commands=('info:Full battery details and health') ;;
+        timezone)
+            local -a zones
+            zones=("${(@f)$(timedatectl --no-pager list-timezones 2>/dev/null)}")
+            compadd -- status list set "${zones[@]}"
+            return ;;
+        update)
+            local -a packages
+            packages=("${(@f)$(pacman -Qq 2>/dev/null)}")
+            compadd -- "${packages[@]}"
+            return ;;
+        volume) sys_commands=(0 10 25 50 75 80 100) ;;
+        lock) sys_commands=(lock suspend reboot shutdown logout hibernate menu) ;;
+        power) sys_commands=(performance balanced powersaver power-saver status menu) ;;
+        idle) sys_commands=(keepawake allowidle status menu) ;;
+        vpn) sys_commands=(on off watch) ;;
+        audio) sys_commands=('mute:Mute microphone' 'unmute:Unmute microphone' 'deafen:Mute speakers' 'undeafen:Unmute speakers' volume status output input out in vol) ;;
+        net) sys_commands=(connect disconnect status scan wifi) ;;
+        bluetooth) sys_commands=(on off scan list status connect disconnect profiles profile) ;;
+        brightness)
+            sys_commands=(up down set status)
+            (( ! short_brightness )) || sys_commands+=(0 10 25 50 75 80 100)
+            ;;
+        display) sys_commands=(internal external extend mirror status) ;;
+        layout) sys_commands=(menu dwindle master scrolling monocle status) ;;
+        nightlight) sys_commands=(on off) ;;
+        screenshot) sys_commands=(menu region window full) ;;
+        record) sys_commands=(menu start stop status) ;;
+        doctor)
+            local -a topics helpers
+            local helper
+            topics=(wifi audio bluetooth network dns can clangd keyring xdg)
+            helpers=( ${^path}/*-doctor(N-*:t) )
+            for helper in $helpers; do topics+=("${helper%-doctor}"); done
+            compadd -a topics
+            return ;;
+        *) return 1 ;;
+    esac
+elif (( position == 4 )); then
+    case "$group:$action" in
+        timezone:set)
+            local -a zones
+            zones=("${(@f)$(timedatectl --no-pager list-timezones 2>/dev/null)}")
+            compadd -- "${zones[@]}"
+            return ;;
+        vpn:watch|net:wifi) sys_commands=(on off) ;;
+        net:connect|net:disconnect)
+            local -a ssids
+            ssids=("${(@f)$(nmcli --escape no -g SSID device wifi list --rescan no 2>/dev/null)}")
+            compadd -- "${ssids[@]}"
+            return ;;
+        audio:input|audio:output)
+            local kind=sinks
+            [[ "$action" == input ]] && kind=sources
+            local -a devices
+            devices=("${(@f)$(pactl --format=json list "$kind" 2>/dev/null | jq -r '.[].name' 2>/dev/null)}")
+            compadd -- auto list "${devices[@]}"
+            return ;;
+        bluetooth:connect|bluetooth:disconnect|bluetooth:profiles|bluetooth:profile)
+            local -a numbers labels addresses
+            local number address label
+            local cache="${XDG_CACHE_HOME:-$HOME/.cache}/sys/bluetooth-devices.tsv"
+            if [[ -r "$cache" ]]; then
+                while IFS=$'\t' read -r number address label; do
+                    [[ "$number" == <1-> ]] || continue
+                    numbers+=("$number")
+                    labels+=("$label [$address]")
+                    addresses+=("$address")
+                done < "$cache"
+                compadd -d labels -a numbers
+                compadd -a addresses
+            fi
+            return ;;
+        audio:volume|brightness:set) sys_commands=(0 10 25 50 75 80 100) ;;
+        record:start) sys_commands=(mp4 gif audio) ;;
+        screenshot:region) sys_commands=(--cursor) ;;
+        doctor:*) _files; return ;;
+        *) return 1 ;;
+    esac
+elif (( position == 5 )) && [[ "$group:$action" == bluetooth:profile ]]; then
+    local target=${words[4]}
+    [[ "$words[2]" != *:* ]] || target=${words[3]}
+    local -a profiles
+    profiles=("${(@f)$(command "$words[1]" bluetooth profiles "$target" 2>/dev/null | awk 'NR > 1 && $3 == "yes" {print $1}')}")
+    compadd -- listening handsfree "${profiles[@]}"
+    return
+elif [[ "$group" == doctor ]]; then
+    _files
+    return
+else
+    return 1
+fi
+_describe 'sys command' sys_commands

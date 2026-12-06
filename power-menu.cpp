@@ -1,4 +1,4 @@
-#include "imgui_app.h"
+#include "sys_command.h"
 
 #include <cstdio>
 #include <string>
@@ -8,23 +8,17 @@ namespace {
 
 std::string readCurrentProfile()
 {
-    std::string output = ui::readCommandOutput(
-        "busctl get-property net.hadess.PowerProfiles /net/hadess/PowerProfiles net.hadess.PowerProfiles ActiveProfile 2>/dev/null");
-    const auto firstQuote = output.find('"');
-    const auto lastQuote = output.rfind('"');
-    if (firstQuote != std::string::npos && lastQuote != std::string::npos && lastQuote > firstQuote) {
-        return output.substr(firstQuote + 1, lastQuote - firstQuote - 1);
+    const std::string output = ui::readCommandOutput(ui::sysCommand("power status"));
+    if (output == "performance" || output == "balanced" || output == "power-saver") {
+        return output;
     }
-    if (!output.empty()) {
-        std::fputs("power-menu: failed to parse current power profile\n", stderr);
-    }
-    return "balanced";
+    std::fputs("power-menu: failed to read current power profile\n", stderr);
+    return {};
 }
 
 void setProfile(const char *profile)
 {
-    const std::string command = std::string("busctl set-property net.hadess.PowerProfiles /net/hadess/PowerProfiles ") +
-                                "net.hadess.PowerProfiles ActiveProfile s " + ui::shellQuote(profile);
+    const std::string command = ui::sysCommand("power " + ui::shellQuote(profile));
     if (!ui::commandSucceeded(command)) {
         std::fprintf(stderr, "power-menu: failed to set power profile %s\n", profile);
     }

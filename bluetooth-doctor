@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# Read-only checks; repairs remain an explicit user action.
+set -uo pipefail
+
+if (( $# != 0 )); then
+    printf 'Usage: bluetooth-doctor\n' >&2
+    exit 2
+fi
+
+failed=0
+check() {
+    local label=$1
+    shift
+    printf '\n%s\n' "$label"
+    if ! command -v "$1" >/dev/null 2>&1; then
+        printf '[fail] missing command: %s\n' "$1"
+        failed=1
+    elif ! "$@"; then
+        printf '[fail] check failed\n'
+        failed=1
+    fi
+}
+
+check 'Bluetooth service' systemctl --no-pager status bluetooth.service
+check 'Radio blocks (look for soft/hard blocked)' rfkill list bluetooth
+check 'Bluetooth controllers' bluetoothctl --timeout 5 list
+check 'Default adapter (look for Powered: yes)' bluetoothctl --timeout 5 show
+printf '\nFor recent logs: journalctl -b -u bluetooth.service --no-pager -n 50\n'
+exit "$failed"

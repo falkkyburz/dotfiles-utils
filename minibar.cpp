@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <poll.h>
 #include <sys/mman.h>
 #include <unistd.h>
@@ -276,7 +277,9 @@ static bool make_buffer(App& a, Bar& b, int w, int h) {
 }
 
 static void draw_text(cairo_t* cr, const std::string& text, int x, int bar_h, int scale,
-                       int font_size) {
+                       int font_size, int max_width, PangoEllipsizeMode ellipsize = PANGO_ELLIPSIZE_END) {
+    if (max_width <= 0) return;
+
     // Pango handles text shaping and markup, then Cairo paints the prepared
     // layout into the shared-memory image.
     PangoLayout* layout = pango_cairo_create_layout(cr);
@@ -286,11 +289,19 @@ static void draw_text(cairo_t* cr, const std::string& text, int x, int bar_h, in
     PangoFontDescription* font = pango_font_description_from_string(font_str.c_str());
     pango_layout_set_font_description(layout, font);
 
+    pango_layout_set_width(layout, max_width * PANGO_SCALE);
+    pango_layout_set_ellipsize(layout, ellipsize);
+    pango_layout_set_single_paragraph_mode(layout, true);
+
     int th = 0;
     pango_layout_get_pixel_size(layout, nullptr, &th);
 
+    cairo_save(cr);
+    cairo_rectangle(cr, x, 0, max_width, bar_h * scale);
+    cairo_clip(cr);
     cairo_move_to(cr, x, ((bar_h * scale) - th) / 2);
     pango_cairo_show_layout(cr, layout);
+    cairo_restore(cr);
 
     pango_font_description_free(font);
     g_object_unref(layout);
@@ -482,16 +493,22 @@ static void draw(App& a, Bar& b) {
     const int pad = 8 * b.buffer_scale;
     const int width = b.width * b.buffer_scale;
 
-    int cw = text_width(cr, b.center, b.buffer_scale, a.font_size);
-    int rw = text_width(cr, b.right, b.buffer_scale, a.font_size);
+    // Keep the center fixed and reserve a gap on either side. Bound every
+    // layout in pixels so long status fields cannot paint over the clock.
+    const int cw = std::min(text_width(cr, b.center, b.buffer_scale, a.font_size),
+                            std::max(0, width - 2 * pad));
+    const int cx = (width - cw) / 2;
+    const int gap = cw > 0 ? pad : 0;
+    const int lw = std::max(0, cx - gap - pad);
+    const int right_start = cx + cw + gap;
+    const int rw = std::min(text_width(cr, b.right, b.buffer_scale, a.font_size),
+                            std::max(0, width - pad - right_start));
+    const int rx = width - pad - rw;
 
-    int lx = pad;
-    int cx = (width - cw) / 2;
-    int rx = width - rw - pad;
-
-    draw_text(cr, b.left, lx, b.height, b.buffer_scale, a.font_size);
-    draw_text(cr, b.center, cx, b.height, b.buffer_scale, a.font_size);
-    draw_text(cr, b.right, rx, b.height, b.buffer_scale, a.font_size);
+    draw_text(cr, b.left, pad, b.height, b.buffer_scale, a.font_size, lw);
+    draw_text(cr, b.center, cx, b.height, b.buffer_scale, a.font_size, cw);
+    draw_text(cr, b.right, rx, b.height, b.buffer_scale, a.font_size, rw,
+              PANGO_ELLIPSIZE_START);
     cairo_destroy(cr);
     cairo_surface_destroy(s);
 

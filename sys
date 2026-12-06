@@ -1,0 +1,245 @@
+#!/usr/bin/env bash
+
+# Keep routing explicit: add a case here and an entry in completions/_sys.
+set -euo pipefail
+
+usage() {
+    cat <<'EOF'
+Usage: sys COMMAND
+       sys GROUP ACTION
+
+Short commands:
+  lock, suspend, reboot, shutdown, logout, hibernate
+  performance, balanced, powersaver (also power-saver)
+  keepawake, allowidle, volume PERCENT, layout, screenshot, status, update
+
+Full commands:
+  sys lock  lock|suspend|reboot|shutdown|logout|hibernate|menu
+  sys power performance|balanced|powersaver|status|menu
+  sys idle  keepawake|allowidle|status|menu
+  sys vpn on|off
+  sys vpn watch on|off
+  sys doctor TOPIC [ARGS...]
+  sys audio mute|unmute|deafen|undeafen|status
+  sys audio volume PERCENT (also: sys volume PERCENT)
+  sys audio output|input [DEVICE|auto|list]
+  sys net connect|disconnect SSID
+  sys net status|scan|wifi on|off
+  sys bluetooth on|off|scan|list|status|connect DEVICE|disconnect DEVICE
+  sys bluetooth profiles DEVICE
+  sys bluetooth profile DEVICE listening|handsfree|PROFILE
+  sys brightness up|down|status|set PERCENT
+  sys display internal|external|extend|mirror|status
+  sys layout [menu|dwindle|master|scrolling|monocle|status]
+  sys nightlight on|off
+  sys screenshot [menu|region|window|full]
+  sys record [menu|start [mp4|gif|audio]|stop|status]
+  sys status
+  sys battery [info]  (alias: bat; percentage or full details with health)
+  sys timezone [status|list|[set] ZONE] (alias: tz)
+  sys update [PACKAGE]  (upgrade with --devel; PACKAGE clean-rebuilds its AUR dependency tree)
+
+Aliases:
+  bat = battery, tz = timezone, vol = volume, bt = bluetooth, aud = audio, rec = record, shot = screenshot
+  bright = brightness; "sys bright 50" means "sys brightness set 50"
+  audio out/in/vol = audio output/input/volume (e.g. sys aud out auto)
+
+Group/action may also be written as GROUP:ACTION.
+Mute controls the microphone; deafen controls speakers. Volume accepts 0–100, optionally followed by %.
+Audio input/output without DEVICE offers a terminal selector.
+Use "sys audio output list" or "sys audio input list" to list devices.
+Use "sys audio output auto" to clear saved speaker preferences.
+Wi-Fi connect prompts for credentials when needed. Bluetooth accepts addresses or device numbers from the latest scan/list.
+
+Doctor topics include wifi, audio, bluetooth, network, dns, can, clangd,
+keyring, and xdg. Additional TOPIC-doctor scripts on PATH work too.
+
+sys power and sys idle open their menus. sys lock locks immediately.
+Status commands print one value; failures go to stderr with a nonzero exit.
+EOF
+}
+
+invalid() {
+    printf 'sys: invalid command; run "sys --help" for usage\n' >&2
+    exit 2
+}
+
+power_status() {
+    local output
+    output=$(busctl get-property net.hadess.PowerProfiles /net/hadess/PowerProfiles \
+        net.hadess.PowerProfiles ActiveProfile) || return
+    case "$output" in
+        's "performance"') printf 'performance\n' ;;
+        's "balanced"') printf 'balanced\n' ;;
+        's "power-saver"') printf 'power-saver\n' ;;
+        *) printf 'sys: unexpected power profile response: %s\n' "$output" >&2; return 1 ;;
+    esac
+}
+
+# Recognize only the old menu's inhibitor, never an unrelated reused PID.
+legacy_idle_pid() {
+    local pid program file="${XDG_RUNTIME_DIR:-/tmp}/qt-idle-inhibit.pid"
+    local -a args
+    [[ -f "$file" && -O "$file" ]] || return 1
+    read -r pid < "$file" || return 1
+    [[ "$pid" =~ ^[1-9][0-9]*$ && -O "/proc/$pid" ]] || return 1
+    mapfile -d '' -t args < "/proc/$pid/cmdline" 2>/dev/null || return 1
+    program=${args[0]:-}
+    [[ "${program##*/}" == systemd-inhibit && "${args[1]:-}" == --what=idle &&
+        "${args[2]:-}" == --who=idle-menu ]] || return 1
+    printf '%s\n' "$pid"
+}
+
+release_legacy_idle() {
+    local pid
+    if pid=$(legacy_idle_pid); then
+        kill -- "$pid" || return
+        rm -- "${XDG_RUNTIME_DIR:-/tmp}/qt-idle-inhibit.pid"
+    fi
+}
+
+idle_status() {
+    local state
+    if legacy_idle_pid >/dev/null; then
+        printf 'keepawake\n'
+        return
+    fi
+    state=$(systemctl --user show sys-idle-inhibit.service --property=ActiveState --value) || return
+    case "$state" in
+        active) printf 'keepawake\n' ;;
+        inactive|failed) printf 'allowidle\n' ;;
+        *) printf 'sys: idle inhibitor is in unexpected state: %s\n' "$state" >&2; return 1 ;;
+    esac
+}
+
+# Prefer companions from the same installation, with PATH as a development fallback.
+companion() {
+    local bin_dir
+    bin_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+    if [[ -x "$bin_dir/$1" ]]; then
+        exec "$bin_dir/$1" "${@:2}"
+    fi
+    if command -v "$1" >/dev/null 2>&1; then
+        exec "$@"
+    fi
+    printf 'sys: required command not found: %s\n' "$1" >&2
+    exit 127
+}
+
+# Accept both "sys audio mute" and "sys audio:mute" (likewise other groups).
+if (( $# > 0 )) && [[ "$1" == *:* ]]; then
+    set -- "${1%%:*}" "${1#*:}" "${@:2}"
+fi
+# Explicit aliases: never infer arbitrary prefixes or rewrite device arguments.
+case "${1:-}" in
+    vol) set -- volume "${@:2}" ;;
+    bat) set -- battery "${@:2}" ;;
+    tz) set -- timezone "${@:2}" ;;
+    bt) set -- bluetooth "${@:2}" ;;
+    aud) set -- audio "${@:2}" ;;
+    bright)
+        if (( $# == 2 )) && [[ "$2" =~ ^[0-9]+%?$ ]]; then
+            set -- brightness set "$2"
+        else
+            set -- brightness "${@:2}"
+        fi ;;
+    rec) set -- record "${@:2}" ;;
+    shot) set -- screenshot "${@:2}" ;;
+esac
+if [[ "${1:-}" == audio ]]; then
+    case "${2:-}" in
+        out) set -- audio output "${@:3}" ;;
+        in) set -- audio input "${@:3}" ;;
+        vol) set -- audio volume "${@:3}" ;;
+    esac
+fi
+case "${1:-}" in
+    volume) set -- audio "$@" ;;
+esac
+case "${1:-}" in
+    audio|net|bluetooth|brightness|display|layout|nightlight|screenshot|record|status|update|timezone|battery)
+        script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+        if [[ -f "$script_dir/lib/sys-actions.sh" ]]; then
+            # shellcheck source=lib/sys-actions.sh
+            source "$script_dir/lib/sys-actions.sh"
+        else
+            # shellcheck source=lib/sys-actions.sh
+            source "$script_dir/../libexec/dotfiles-utils/sys-actions.sh"
+        fi
+        extra_action "$@"
+        exit
+        ;;
+esac
+
+if (( $# == 0 )); then
+    usage
+    exit 0
+fi
+
+case "$1" in
+    -h|--help|help)
+        (( $# == 1 )) || invalid
+        usage
+        exit 0
+        ;;
+esac
+
+case "$1" in
+    vpn)
+        if (( $# == 2 )) && [[ "$2" == on || "$2" == off ]]; then
+            companion vpn "$2"
+        elif (( $# == 3 )) && [[ "$2" == watch && ( "$3" == on || "$3" == off ) ]]; then
+            companion vpnwatch "$3"
+        fi
+        invalid
+        ;;
+    doctor)
+        (( $# >= 2 )) || invalid
+        topic=$2
+        [[ "$topic" =~ ^[a-zA-Z0-9][a-zA-Z0-9_-]*$ ]] || invalid
+        shift 2
+        if [[ "$topic" == network ]]; then
+            companion network-doctor.sh "$@"
+        fi
+        companion "$topic-doctor" "$@"
+        ;;
+esac
+
+(( $# <= 2 )) || invalid
+if (( $# == 2 )); then
+    case "$1:$2" in
+        lock:lock|lock:suspend|lock:reboot|lock:shutdown|lock:logout|lock:hibernate|\
+        power:performance|power:balanced|power:powersaver|power:power-saver|\
+        idle:keepawake|idle:allowidle) action=$2 ;;
+        power:status) power_status; exit ;;
+        idle:status) idle_status; exit ;;
+        lock:menu|power:menu|idle:menu) companion "$1-menu" ;;
+        *) invalid ;;
+    esac
+else
+    action=$1
+fi
+
+case "$action" in
+    lock) exec "$HOME/.local/bin/lock-session.sh" ;;
+    suspend) exec systemctl suspend ;;
+    hibernate) exec systemctl hibernate ;;
+    logout) exec hyprshutdown ;;
+    reboot) exec hyprshutdown --top-label 'Rebooting...' --post-cmd 'systemctl reboot' ;;
+    shutdown) exec hyprshutdown --top-label 'Shutting down...' --post-cmd 'systemctl poweroff' ;;
+    performance|balanced|powersaver|power-saver)
+        [[ "$action" != powersaver ]] || action=power-saver
+        exec busctl set-property net.hadess.PowerProfiles /net/hadess/PowerProfiles \
+            net.hadess.PowerProfiles ActiveProfile s "$action"
+        ;;
+    keepawake)
+        systemctl --user start sys-idle-inhibit.service
+        release_legacy_idle
+        ;;
+    allowidle)
+        systemctl --user stop sys-idle-inhibit.service
+        release_legacy_idle
+        ;;
+    power|idle) companion "$action-menu" ;;
+    *) invalid ;;
+esac

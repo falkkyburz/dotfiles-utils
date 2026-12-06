@@ -1,0 +1,9 @@
+[Unit]
+Description=Keep awake as requested by sys
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/usr/bin/systemd-inhibit --what=idle --who=sys "--why=User requested idle inhibit" /bin/sh -c '/usr/bin/systemd-notify --ready && exec /usr/bin/sleep infinity'
+TimeoutStartSec=10
+KillMode=control-group

@@ -171,6 +171,14 @@ install(FILES clocks.desktop
     DESTINATION share/applications
 )
 
+install(PROGRAMS sys bluetooth-doctor DESTINATION bin)
+install(FILES completions/_sys DESTINATION share/zsh/site-functions)
+install(FILES sys-idle-inhibit.service DESTINATION share/systemd/user)
+configure_file(sys sys COPYONLY)
+
 install(DIRECTORY sound
     DESTINATION share/clocks
 )
+
+install(FILES lib/sys-actions.sh DESTINATION libexec/dotfiles-utils)
+configure_file(lib/sys-actions.sh lib/sys-actions.sh COPYONLY)

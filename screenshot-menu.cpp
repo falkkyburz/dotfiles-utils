@@ -1,4 +1,4 @@
-#include "imgui_app.h"
+#include "sys_command.h"
 
 #include <cstdio>
 #include <string>
@@ -9,12 +9,7 @@ namespace {
 std::string regionCommand(bool menuDelay, bool includeCursor)
 {
     return std::string(menuDelay ? "sleep 0.18; " : "") +
-           "screenfreeze" + (includeCursor ? " --cursor" : "") +
-           " & freeze_pid=$!; trap 'kill \"$freeze_pid\" 2>/dev/null' EXIT; sleep 0.15; "
-           "geom=\"$(slurp)\" || exit 0; tmp=\"$(mktemp --suffix=.png)\" || exit 1; "
-           "grim" + (includeCursor ? " -c" : "") +
-           " -g \"$geom\" \"$tmp\" || exit 1; kill \"$freeze_pid\" 2>/dev/null; "
-           "wait \"$freeze_pid\" 2>/dev/null; trap 'rm -f \"$tmp\"' EXIT; satty --filename \"$tmp\"";
+           ui::sysCommand(std::string("screenshot region") + (includeCursor ? " --cursor" : ""));
 }
 
 std::string readFocusedWindow()
@@ -86,16 +81,11 @@ int main(int argc, char *argv[])
                      std::fputs("screenshot-menu: no focused window address available\n", stderr);
                      return;
                  }
-                 runScreenshotCommand(
-                     "sleep 0.18; geom=\"$(hyprctl clients -j | jq -r --arg addr " + ui::shellQuote(focusedWindow) +
-                     " '.[] | select(.address == $addr) | \"\\(.at[0]),\\(.at[1]) \\(.size[0])x\\(.size[1])\"')\"; "
-                     "[ -n \"$geom\" ] && [ \"$geom\" != \"null\" ] || exit 1; grim -g \"$geom\" - | satty --filename -");
+                 runScreenshotCommand("sleep 0.18; " + ui::sysCommand("screenshot window " + ui::shellQuote(focusedWindow)));
              }},
             {"Full Screen",
              [] {
-                 runScreenshotCommand(
-                     "sleep 0.18; mon=\"$(hyprctl monitors -j | jq -r '.[] | select(.focused == true) | .name' | head -n1)\"; "
-                     "[ -n \"$mon\" ] && [ \"$mon\" != \"null\" ] || exit 1; grim -o \"$mon\" - | satty --filename -");
+                 runScreenshotCommand("sleep 0.18; " + ui::sysCommand("screenshot full"));
              }},
         });
 }

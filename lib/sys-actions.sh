@@ -471,6 +471,23 @@ extra_action() {
                         down) exec brightnessctl --class=backlight set 5%- ;;
                         status) exec brightnessctl --class=backlight info ;;
                     esac ;;
+                keyboard)
+                    # "*::kbd_backlight" lets brightnessctl pick the keyboard
+                    # backlight on machines whose LED name is vendor-specific.
+                    (( $# == 3 || $# == 4 )) || invalid
+                    case "${3:-}" in
+                        set)
+                            (( $# == 4 )) && [[ "$4" =~ ^(100|[0-9]{1,2})%?$ ]] || invalid
+                            exec brightnessctl --device='*::kbd_backlight' set "${4%%%}%" ;;
+                        up|down|status)
+                            (( $# == 3 )) || invalid
+                            case "$3" in
+                                up) exec brightnessctl --device='*::kbd_backlight' set +10% ;;
+                                down) exec brightnessctl --device='*::kbd_backlight' set 10%- ;;
+                                status) exec brightnessctl -m --device='*::kbd_backlight' info ;;
+                            esac ;;
+                        *) invalid ;;
+                    esac ;;
                 *) invalid ;;
             esac ;;
         display)

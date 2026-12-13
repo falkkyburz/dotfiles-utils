@@ -27,7 +27,7 @@ class SysRouting(unittest.TestCase):
                      'vpnwatch', 'wifi-doctor', 'audio-doctor', 'bluetooth-doctor',
                      'network-doctor.sh', 'custom-doctor', 'wpctl', 'pactl', 'nmcli',
                      'bluetoothctl', 'brightnessctl', 'hyprctl', 'nordvpn',
-                     'upower', 'yay', 'sudo', 'pacman', 'timedatectl', 'systemd-run', 'slurp', 'screenfreeze', 'grim', 'satty', 'layout-menu', 'screenshot-menu', 'screenrecord-menu'):
+                     'upower', 'yay', 'sudo', 'pacman', 'timedatectl', 'systemd-run', 'slurp', 'screenfreeze', 'grim', 'satty', 'layout-menu', 'screenshot-menu', 'screenrecord-menu', 'sys-settings'):
             script = self.bin / name
             script.write_text('#!/usr/bin/env python3\nimport json, os, sys\n'
                               'print(json.dumps([os.path.basename(sys.argv[0]), *sys.argv[1:]]))\n'
@@ -67,6 +67,10 @@ class SysRouting(unittest.TestCase):
             self.assert_route([group, 'menu'], [group + '-menu'])
         for group in ('power', 'idle', 'layout', 'screenshot'):
             self.assert_route([group], [group + '-menu'])
+
+    def test_settings_launcher(self):
+        self.assert_route(['settings'], ['sys-settings'])
+        self.assert_route(['settings', '--dump'], ['sys-settings', '--dump'])
 
     def test_vpn_and_doctors(self):
         for state in ('on', 'off'):
@@ -130,6 +134,10 @@ class SysRouting(unittest.TestCase):
             ('bluetooth', 'connect', 'AA:BB:CC:DD:EE:FF'): ['bluetoothctl', 'connect', 'AA:BB:CC:DD:EE:FF'],
             ('brightness', 'set', '50%'): ['brightnessctl', '--class=backlight', 'set', '50%'],
             ('brightness', 'down'): ['brightnessctl', '--class=backlight', 'set', '5%-'],
+            ('brightness', 'keyboard', 'set', '50%'): ['brightnessctl', '--device=*::kbd_backlight', 'set', '50%'],
+            ('brightness', 'keyboard', 'up'): ['brightnessctl', '--device=*::kbd_backlight', 'set', '+10%'],
+            ('brightness', 'keyboard', 'down'): ['brightnessctl', '--device=*::kbd_backlight', 'set', '10%-'],
+            ('brightness', 'keyboard', 'status'): ['brightnessctl', '-m', '--device=*::kbd_backlight', 'info'],
             ('nightlight', 'on'): ['hyprctl', 'hyprsunset', 'temperature', '4000'],
             ('nightlight', 'off'): ['hyprctl', 'hyprsunset', 'identity'],
             ('record', 'stop'): ['systemctl', '--user', 'stop', 'sys-record.service'],
@@ -479,6 +487,10 @@ GENERAL.CONNECTION:--""")
             ('sys volume ""', 3, '80'),
             ('sys update ""', 3, 'example-git'),
             ('sys ""', 2, 'update:Upgrade packages'),
+            ('sys ""', 2, 'settings:Open the terminal settings UI'),
+            ('sys settings ""', 3, '--dump'),
+            ('sys brightness keyboard ""', 4, 'set'),
+            ('sys brightness keyboard set ""', 5, '80'),
             ('sys audio volume ""', 4, '80'),
             ('sys audio:volume ""', 3, '80'),
             ('sys audio:output ""', 3, 'list'),

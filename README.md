@@ -25,6 +25,7 @@ The CMake project also defaults the install prefix to `$HOME/.local`. If no buil
 ## Installed Tools
 
 - `sys` (Bash command dispatcher with zsh completion)
+- `sys-settings` (ncurses terminal settings UI)
 - `lock-menu`
 - `power-menu`
 - `layout-menu`
@@ -112,6 +113,53 @@ and adapter checks. Other doctors and VPN helpers come from the dotfiles;
 their existing prompts and behavior are preserved. Missing helpers produce
 an error naming the required command.
 
+## Terminal Settings UI
+
+`sys settings` (or `sys-settings`) opens a full-screen, menu-driven settings UI.
+It is built only against ncurses; it does not link SDL, GTK, Qt, or any other GUI
+toolkit. Hardware and session actions still go through `sys`, so the TUI and the
+CLI share the same behavior.
+
+```sh
+sys settings          # open the UI
+sys-settings --dump   # print current values without starting the UI
+sys-settings --help
+```
+
+The TUI is a single source file with no project-specific link dependencies, so
+it can also be built standalone:
+
+```sh
+c++ -std=c++20 -O2 sys-settings.cpp -lncursesw -o sys-settings
+```
+
+Use Up/Down to move, Left/Right to change a slider or toggle, Enter to activate,
+Tab/Shift-Tab to change section, number keys `1`–`6` to jump, `r` to refresh, and
+`q` to quit. Destructive session actions ask for confirmation.
+
+| Section | Settings |
+| --- | --- |
+| Audio | Output volume, output mute, microphone mute, default output/input device |
+| Brightness | Display backlight and keyboard backlight (`brightnessctl`) |
+| Power | Performance, balanced, and power-saver profiles |
+| Locking | Keep awake, lock now, auto-lock timeout, and suspend/hibernate/logout/reboot/shutdown |
+| Display | Hyprland internal/external/extend/mirror presets and monitor details |
+| Network | Wi-Fi radio, current connection, scan/connect, disconnect, and details |
+
+Audio device selection marks the current default and offers Automatic
+(WirePlumber priorities). Wi-Fi connection may prompt for a password; the TUI
+temporarily leaves the alternate screen so `nmcli --ask` can run normally.
+
+The auto-lock timeout (1–60 minutes) is stored in the `loginctl lock-session`
+listener in `~/.config/hypr/hypridle.conf`. Changing it updates that file and
+restarts hypridle (through its systemd user unit when present, otherwise through
+Hyprland). "Lock on suspend" is shown read-only because it is part of the same
+hypridle configuration.
+
+`sys brightness keyboard up|down|set PERCENT|status` controls the keyboard
+backlight from the command line using the same wildcard device that the TUI
+uses.
+
 ## Hyprland Lua Example
 
 ```lua
@@ -165,6 +213,8 @@ Bluetooth device numbers/addresses, and audio device names.
 | `sys bluetooth on`, `off`, `status`, `scan`, `list` | Control the default adapter; scan runs for 10 seconds, then prints numbered devices; list skips scanning |
 | `sys bluetooth connect DEVICE`, `disconnect DEVICE` | Accept a number from the latest scan/list or a MAC address; 30-second deadline; exits immediately on success/failure; pairing is separate |
 | `sys brightness up`, `down`, `set 50`, `status` | Backlight controls in 5% steps; set accepts 0–100, optionally with `%` |
+| `sys brightness keyboard up`, `down`, `set 50`, `status` | Keyboard backlight controls in 10% steps |
+| `sys settings` | Open the ncurses settings UI |
 | `sys display internal`, `external`, `extend`, `mirror`, `status` | Runtime Hyprland monitor presets or monitor status |
 | `sys layout`, `sys layout menu` | Open the existing `layout-menu` |
 | `sys layout dwindle`, `master`, `scrolling`, `monocle`, `status` | Set/query the active workspace layout |
@@ -198,6 +248,10 @@ The screenshot region action retains the existing internal `screenfreeze`
 helper: it overlays a still capture while selecting a region. There is no
 `sys screenfreeze` command. Existing `screenshot-menu --region [--cursor]`
 invocations continue to work through `sys`.
+
+`sys-settings` links only ncursesw and calls `sys` for actions. Its sections use
+the same command-line backends described below. Without a backend, the affected
+row is shown as unavailable instead of failing the whole UI.
 
 Dependencies are used only by their respective commands: WirePlumber (`wpctl`),
 PulseAudio compatibility (`pactl`), NetworkManager (`nmcli`), BlueZ

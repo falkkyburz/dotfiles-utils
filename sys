@@ -29,11 +29,13 @@ Full commands:
   sys bluetooth profiles DEVICE
   sys bluetooth profile DEVICE listening|handsfree|PROFILE
   sys brightness up|down|status|set PERCENT
+  sys brightness keyboard up|down|status|set PERCENT
   sys display internal|external|extend|mirror|status
   sys layout [menu|dwindle|master|scrolling|monocle|status]
   sys nightlight on|off
   sys screenshot [menu|region|window|full]
   sys record [menu|start [mp4|gif|audio]|stop|status]
+  sys settings [--dump|--help]  (open the terminal settings UI)
   sys status
   sys battery [info]  (alias: bat; percentage or full details with health)
   sys timezone [status|list|[set] ZONE] (alias: tz)
@@ -185,6 +187,9 @@ case "$1" in
 esac
 
 case "$1" in
+    settings)
+        companion sys-settings "${@:2}"
+        ;;
     vpn)
         if (( $# == 2 )) && [[ "$2" == on || "$2" == off ]]; then
             companion vpn "$2"

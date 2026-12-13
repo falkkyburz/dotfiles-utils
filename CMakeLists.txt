@@ -46,6 +46,7 @@ pkg_check_modules(SDL2 REQUIRED IMPORTED_TARGET sdl2)
 pkg_check_modules(WAYLAND REQUIRED IMPORTED_TARGET wayland-client)
 pkg_check_modules(CAIRO REQUIRED IMPORTED_TARGET cairo)
 pkg_check_modules(PANGOCAIRO REQUIRED IMPORTED_TARGET pangocairo)
+pkg_check_modules(NCURSESW REQUIRED IMPORTED_TARGET ncursesw)
 
 set(WLR_PROTO "/usr/share/wlr-protocols/unstable/wlr-layer-shell-unstable-v1.xml" CACHE FILEPATH "wlr layer shell protocol XML")
 set(XDG_PROTO "/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml" CACHE FILEPATH "xdg shell protocol XML")
@@ -133,6 +134,10 @@ add_custom_command(TARGET clocks POST_BUILD
             $<TARGET_FILE_DIR:clocks>/sound
 )
 
+add_executable(sys-settings sys-settings.cpp)
+target_link_libraries(sys-settings PRIVATE PkgConfig::NCURSESW)
+target_compile_options(sys-settings PRIVATE -Wall -Wextra -Wpedantic)
+
 add_executable(minibar minibar.cpp ${WLR_CODE} ${XDG_CODE})
 add_dependencies(minibar minibar_protocol_bindings)
 add_executable(screenfreeze screenfreeze.cpp ${WLR_CODE} ${XDG_CODE})
@@ -163,7 +168,7 @@ target_link_libraries(screenfreeze
         PkgConfig::WAYLAND
 )
 
-install(TARGETS lock-menu power-menu layout-menu screenshot-menu screenrecord-menu idle-menu clocks minibar screenfreeze battery-daemon
+install(TARGETS lock-menu power-menu layout-menu screenshot-menu screenrecord-menu idle-menu clocks sys-settings minibar screenfreeze battery-daemon
     RUNTIME DESTINATION bin
 )
 

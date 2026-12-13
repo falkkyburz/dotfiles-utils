@@ -4,6 +4,9 @@ Description=Keep awake as requested by sys
 [Service]
 Type=notify
 NotifyAccess=all
-ExecStart=/usr/bin/systemd-inhibit --what=idle --who=sys "--why=User requested idle inhibit" /bin/sh -c '/usr/bin/systemd-notify --ready && exec /usr/bin/sleep infinity'
+# systemd-inhibit clears NOTIFY_SOCKET for the process it runs, so carry the
+# socket in another variable and send readiness only after the inhibitor has
+# been acquired. This keeps `systemctl start` from succeeding before it exists.
+ExecStart=/bin/sh -c 'notify_socket=$NOTIFY_SOCKET; exec /usr/bin/systemd-inhibit --what=idle --who=sys "--why=User requested idle inhibit" /bin/sh -c "NOTIFY_SOCKET=$notify_socket /usr/bin/systemd-notify --ready && exec /usr/bin/sleep infinity"'
 TimeoutStartSec=10
 KillMode=control-group

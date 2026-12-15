@@ -1,4 +1,4 @@
-#include "sys_command.h"
+#include "imgui_app.h"
 
 #include <cstdio>
 #include <string>
@@ -8,7 +8,7 @@ namespace {
 
 std::string readCurrentProfile()
 {
-    const std::string output = ui::readCommandOutput(ui::sysCommand("power status"));
+    const std::string output = ui::readCommandOutput("powerprofilesctl get");
     if (output == "performance" || output == "balanced" || output == "power-saver") {
         return output;
     }
@@ -18,7 +18,7 @@ std::string readCurrentProfile()
 
 void setProfile(const char *profile)
 {
-    const std::string command = ui::sysCommand("power " + ui::shellQuote(profile));
+    const std::string command = "powerprofilesctl set " + ui::shellQuote(profile);
     if (!ui::commandSucceeded(command)) {
         std::fprintf(stderr, "power-menu: failed to set power profile %s\n", profile);
     }

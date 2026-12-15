@@ -1,0 +1,664 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Category | searchable description | space-separated argv. A leading !
+# requests confirmation. {fields} each become one argument, never shell code.
+catalog() {
+    cat <<'EOF'
+System|Overview of computer status|fastfetch
+Session|Lock screen now|hyprlock
+Session|Sleep to RAM|systemctl suspend
+Session|Save session to disk and sleep|systemctl hibernate
+Session|Sign out and close applications|!hyprshutdown
+Session|Restart computer|!systemctl reboot
+Session|Power off computer|!systemctl poweroff
+Session|List logged in users and sessions|loginctl list-sessions
+Session|Show session details|loginctl session-status
+Session|See what's blocking sleep or shutdown|systemd-inhibit --list
+Idle|Keep awake for presentations|systemd-run --user --unit=keep-awake --collect systemd-inhibit --what=idle sleep infinity
+Idle|Restore automatic idle behavior|systemctl --user stop keep-awake.service
+Idle|Check keep-awake mode|systemctl --user status keep-awake.service
+Power|Check active energy profile|powerprofilesctl get
+Power|Maximum speed for demanding work|powerprofilesctl set performance
+Power|Balance speed and battery life|powerprofilesctl set balanced
+Power|Save energy on battery|powerprofilesctl set power-saver
+Battery|Show charge percentage|upower -i /org/freedesktop/UPower/devices/DisplayDevice
+Battery|Check health, capacity and wear|upower -i {battery}
+Battery|Inspect all power devices|upower -d
+Audio|Show sound devices and streams|wpctl status
+Audio|Set speaker volume, 0 to 100|wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ {percent}%
+Audio|Turn volume up 5 percent|wpctl set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+
+Audio|Turn volume down 5 percent|wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-
+Audio|Mute speakers and headphones|wpctl set-mute @DEFAULT_AUDIO_SINK@ 1
+Audio|Unmute speakers and headphones|wpctl set-mute @DEFAULT_AUDIO_SINK@ 0
+Audio|Silence microphone|wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 1
+Audio|Enable microphone|wpctl set-mute @DEFAULT_AUDIO_SOURCE@ 0
+Audio|Set microphone gain|wpctl set-volume @DEFAULT_AUDIO_SOURCE@ {percent}%
+Audio|Choose speakers, headphones or HDMI|pactl set-default-sink {sink}
+Audio|Choose recording microphone|pactl set-default-source {source}
+Audio|Reset preferred playback device|wpctl clear-default 0
+Audio|Reset preferred microphone|wpctl clear-default 1
+Audio|Mix application volumes and routing|pavucontrol
+Audio|Monitor PipeWire latency and dropouts|pw-top
+Audio|Restart sound server and session manager|!systemctl --user restart pipewire pipewire-pulse wireplumber
+Bluetooth|Show adapter and controller state|bluetoothctl show
+Bluetooth|Enable wireless devices|bluetoothctl power on
+Bluetooth|Turn off adapter|bluetoothctl power off
+Bluetooth|Discover nearby devices|bluetoothctl --timeout 10 scan on
+Bluetooth|Show known devices and addresses|bluetoothctl devices
+Bluetooth|Connect headphones or peripheral|bluetoothctl connect {MAC}
+Bluetooth|Disconnect device|bluetoothctl disconnect {MAC}
+Bluetooth|Pair a new device|bluetoothctl pair {MAC}
+Bluetooth|Trust device for automatic connection|bluetoothctl trust {MAC}
+Bluetooth|Forget paired device|!bluetoothctl remove {MAC}
+Bluetooth|Show headset audio modes|pactl list cards
+Bluetooth|High quality stereo music A2DP|pactl set-card-profile {card} a2dp-sink
+Bluetooth|Headset microphone for calls|pactl set-card-profile {card} headset-head-unit
+Network|Check internet connectivity and addresses|nmcli device show
+Network|List ethernet and wireless adapters|nmcli device status
+Network|Show saved connection profiles|nmcli connection show
+Network|Activate saved connection|nmcli --ask connection up id {profile}
+Network|Edit NetworkManager connections|nmtui
+WiFi|Scan nearby wireless networks and signal|nmcli device wifi list --rescan yes
+WiFi|Join wireless network by name|nmcli --ask device wifi connect {SSID}
+WiFi|Leave wireless network by profile|nmcli connection down id {profile}
+WiFi|Enable wireless radio|nmcli radio wifi on
+WiFi|Disable wireless radio|nmcli radio wifi off
+WiFi|Check airplane mode and radio blocks|rfkill list
+DNS|Show active name servers|nmcli -f GENERAL.DEVICE,IP4.DNS,IP6.DNS device show
+DNS|Restore automatic DHCP resolvers|nmcli device modify {interface} ipv4.ignore-auto-dns no ipv4.dns '' ipv6.ignore-auto-dns no ipv6.dns ''
+DNS|Use Cloudflare until reconnect|nmcli device modify {interface} ipv4.ignore-auto-dns yes ipv4.dns 1.1.1.1,1.0.0.1 ipv6.ignore-auto-dns yes ipv6.dns 2606:4700:4700::1111,2606:4700:4700::1001
+DNS|Use Google until reconnect|nmcli device modify {interface} ipv4.ignore-auto-dns yes ipv4.dns 8.8.8.8,8.8.4.4 ipv6.ignore-auto-dns yes ipv6.dns 2001:4860:4860::8888,2001:4860:4860::8844
+DNS|Use Quad9 until reconnect|nmcli device modify {interface} ipv4.ignore-auto-dns yes ipv4.dns 9.9.9.9,149.112.112.112 ipv6.ignore-auto-dns yes ipv6.dns 2620:fe::fe,2620:fe::9
+DNS|Resolve domain name to IP address|getent hosts {domain}
+DNS|Clear systemd resolver cache|resolvectl flush-caches
+VPN|Connect private tunnel|nordvpn connect
+VPN|Disconnect private tunnel|nordvpn disconnect
+VPN|Enable connection watchdog|systemctl --user enable --now vpn-watch.service
+VPN|Disable connection watchdog|systemctl --user disable --now vpn-watch.service
+Network|Show IP addresses|ip -brief address
+Network|Show routing table and gateway|ip route
+Network|Inspect neighbors and ARP cache|ip neigh
+Network|Check packet loss and latency|ping -c 5 {host}
+Network|Trace path to remote host|tracepath {host}
+Network|List local listening ports and processes|ss -lntup
+Network|Monitor bandwidth per interface|nload
+Network|Inspect local firewall rules|sudo nft list ruleset
+Brightness|Read screen backlight level|brightnessctl --class=backlight info
+Brightness|Make screen brighter|brightnessctl --class=backlight set +5%
+Brightness|Dim screen|brightnessctl --class=backlight set 5%-
+Brightness|Set screen backlight level|brightnessctl --class=backlight set {percent}%
+Brightness|Read keyboard illumination level|brightnessctl -d '*::kbd_backlight' info
+Brightness|Make keyboard backlight brighter|brightnessctl -d '*::kbd_backlight' set +10%
+Brightness|Dim keyboard backlight|brightnessctl -d '*::kbd_backlight' set 10%-
+Brightness|Set keyboard backlight level|brightnessctl -d '*::kbd_backlight' set {percent}%
+Display|List monitors, resolutions and refresh rates|hyprctl monitors all
+Display|Enable laptop panel|hyprctl eval 'hl.monitor({output="{internal}",disabled=false})'
+Display|Enable external monitor|hyprctl eval 'hl.monitor({output="{external}",disabled=false})'
+Display|Disable one monitor|!hyprctl eval 'hl.monitor({output="{monitor}",disabled=true})'
+Display|Extend desktop to monitor|hyprctl eval 'hl.monitor({output="{monitor}",mode="preferred",position="auto",scale="auto",disabled=false,mirror=""})'
+Display|Mirror laptop on external monitor|hyprctl eval 'hl.monitor({output="{external}",disabled=false,mirror="{internal}"})'
+Display|Warm evening colors, reduce blue light|hyprctl hyprsunset temperature 4000
+Display|Restore normal color temperature|hyprctl hyprsunset identity
+Desktop|Show current window tiling mode|hyprctl activeworkspace
+Desktop|Tile windows in a spiral|hyprctl eval 'hl.workspace_rule({workspace="{workspace}",layout="dwindle"})'
+Desktop|Tile main window beside a stack|hyprctl eval 'hl.workspace_rule({workspace="{workspace}",layout="master"})'
+Desktop|Use horizontal scrolling windows|hyprctl eval 'hl.workspace_rule({workspace="{workspace}",layout="scrolling"})'
+Desktop|Show one window at a time|hyprctl eval 'hl.workspace_rule({workspace="{workspace}",layout="monocle"})'
+Desktop|Reload Hyprland configuration|hyprctl reload
+Desktop|Show configuration errors|hyprctl configerrors
+Desktop|List keyboard shortcuts and mouse bindings|hyprctl binds
+Desktop|List open windows and applications|hyprctl clients
+Desktop|Inspect workspaces|hyprctl workspaces
+Input|List keyboards, mice and touchpads|hyprctl devices
+Input|Switch to next keyboard layout|hyprctl switchxkblayout all next
+Input|Show system locale and keymap|localectl status
+Input|List available console keymaps|localectl list-keymaps
+Capture|Screenshot selected area|grim -g {region}
+Capture|Screenshot region with mouse pointer|grim -c -g {region}
+Capture|Screenshot focused window|grim -g {window}
+Capture|Screenshot entire desktop|grim
+Capture|Start video screen recording|systemd-run --user --unit=screen-record --collect --setenv=WAYLAND_DISPLAY -p KillSignal=SIGINT wf-recorder -g {region} -f {file.mp4}
+Capture|Record animated image|systemd-run --user --unit=screen-record --collect --setenv=WAYLAND_DISPLAY -p KillSignal=SIGINT wf-recorder -g {region} -c gif -f {file.gif}
+Capture|Record video with sound|systemd-run --user --unit=screen-record --collect --setenv=WAYLAND_DISPLAY -p KillSignal=SIGINT wf-recorder -g {region} -a -f {file.mp4}
+Capture|Finish screen recording|systemctl --user stop screen-record.service
+Capture|Check recording state|systemctl --user status screen-record.service
+Boot|Inspect EFI loader and Secure Boot status|bootctl status
+Boot|Show bootloader entries and kernels|bootctl list
+Boot|Choose entry for next startup only|!bootctl set-oneshot {entry-ID}
+Boot|Change default startup entry|!bootctl set-default {entry-ID}
+Boot|Restart into UEFI firmware settings BIOS|!systemctl reboot --firmware-setup
+Boot|Restart into bootloader menu|!systemctl reboot --boot-loader-menu=10s
+Boot|Show kernel command line parameters|cat /proc/cmdline
+Boot|Measure startup time|systemd-analyze time
+Boot|Find slow starting services|systemd-analyze blame
+Boot|Trace startup dependency delays|systemd-analyze critical-chain
+Boot|Show default startup target|systemctl get-default
+Boot|Show shutdown and reboot history|last -x reboot shutdown
+Journal|List available boots|journalctl --list-boots
+Journal|Read current boot logs|journalctl -b
+Journal|Read previous boot logs|journalctl -b -1
+Journal|Find errors from previous boot|journalctl -b -1 -p err
+Journal|Read kernel messages and drivers|journalctl -k -b
+Journal|Show warnings and errors since startup|journalctl -b -p warning
+Journal|Read today's events|journalctl --since today
+Journal|Read logs since a date or time|journalctl --since {timestamp}
+Journal|Search messages by regular expression|journalctl --grep {regex}
+Journal|Show log storage size|journalctl --disk-usage
+Journal|Verify log integrity|journalctl --verify
+Journal|Delete archived logs older than 30 days|!sudo journalctl --vacuum-time=30d
+Journal|List crashed applications and core dumps|coredumpctl list
+Time|Check clock and NTP synchronization|timedatectl status
+Time|Enable automatic network clock sync|timedatectl set-ntp true
+Time|Disable automatic clock sync|timedatectl set-ntp false
+Time|Show current time zone|timedatectl show --property=Timezone --value
+Time|Change city and time zone|timedatectl set-timezone {zone}
+System|Show kernel version and architecture|uname -a
+System|Inspect computer name and operating system|hostnamectl status
+System|Rename computer|!hostnamectl set-hostname {hostname}
+System|Show uptime and load averages|uptime
+System|Monitor processes, CPU and memory|top
+System|Show RAM and swap usage|free -h
+System|Inspect process tree|pstree -p
+System|Inspect control groups by resource use|systemd-cgtop
+System|List current user and group memberships|id
+System|Change my login password|passwd
+Hardware|Inspect processor cores and virtualization|lscpu
+Hardware|List PCI devices, GPUs and drivers|lspci -k
+Hardware|List USB peripherals|lsusb
+Hardware|Show temperatures and fan speeds|sensors
+Hardware|Show loaded kernel modules|lsmod
+Hardware|List available firmware updates|fwupdmgr get-updates
+Hardware|Install firmware updates|!fwupdmgr update
+Storage|List disks, partitions, labels and UUIDs|lsblk -f
+Storage|Check free disk space|df -h
+Storage|Inspect mounted filesystems|findmnt
+Storage|Validate fstab mount configuration|findmnt --verify
+Storage|List swap devices and files|swapon --show
+Storage|Explore directory sizes|ncdu {directory}
+Storage|Mount removable drive|udisksctl mount -b {device}
+Storage|Unmount removable drive|udisksctl unmount -b {device}
+Storage|Read disk SMART health|sudo smartctl -a {device}
+Packages|Upgrade Arch Linux and AUR packages|!yay -Syu --devel
+Packages|Clean rebuild AUR package and dependencies|!yay -S {package} --rebuildtree --answerclean All
+Packages|List installed software|pacman -Q
+Packages|Find orphan dependencies|pacman -Qdt
+Packages|List foreign and AUR packages|pacman -Qm
+Packages|Search repositories|pacman -Ss {keyword}
+Packages|Inspect installed package details|pacman -Qi {package}
+Packages|Find owner of file|pacman -Qo {path}
+Packages|List installed files|pacman -Ql {package}
+Packages|Install from repositories|sudo pacman -S {package}
+Packages|Remove package and unused dependencies|!sudo pacman -Rs {package}
+Packages|List Flatpak applications|flatpak list
+Packages|Upgrade Flatpak applications|flatpak update
+Diagnostics|Troubleshoot WiFi signal and link|iw dev {interface} link
+Diagnostics|Troubleshoot audio server|pactl info
+Diagnostics|Troubleshoot Bluetooth problems|journalctl -b -u bluetooth.service
+Diagnostics|Troubleshoot network problems|journalctl -b -u NetworkManager.service
+Diagnostics|Troubleshoot DNS lookups|resolvectl query {domain}
+Diagnostics|Troubleshoot CAN bus errors|ip -details -statistics link show type can
+Diagnostics|Troubleshoot clangd configuration|clangd --check={path}
+Diagnostics|Check Arch package keyring|pacman -Q archlinux-keyring
+Diagnostics|Check XDG portal service|systemctl --user status xdg-desktop-portal.service
+Appearance|Hyprland wallpaper image and scaling|xdg-open {config}/hypr/hyprpaper.conf
+Appearance|Hyprland list active wallpapers|hyprctl hyprpaper listactive
+Appearance|Hyprland reload wallpaper service|systemctl --user restart hyprpaper.service
+Appearance|GNOME light mode|gsettings set org.gnome.desktop.interface color-scheme prefer-light
+Appearance|GNOME dark mode|gsettings set org.gnome.desktop.interface color-scheme prefer-dark
+Appearance|GNOME default color scheme|gsettings reset org.gnome.desktop.interface color-scheme
+Appearance|GNOME accent color|gsettings set org.gnome.desktop.interface accent-color {accent}
+Appearance|GNOME desktop wallpaper|gsettings set org.gnome.desktop.background picture-uri {image-URI}
+Appearance|GNOME dark wallpaper|gsettings set org.gnome.desktop.background picture-uri-dark {image-URI}
+Appearance|GTK application theme|gsettings set org.gnome.desktop.interface gtk-theme {theme}
+Appearance|GTK icon pack|gsettings set org.gnome.desktop.interface icon-theme {theme}
+Appearance|GTK mouse pointer theme|gsettings set org.gnome.desktop.interface cursor-theme {theme}
+Appearance|GTK pointer size in pixels|gsettings set org.gnome.desktop.interface cursor-size {pixels}
+Appearance|Hyprland cursor theme and size|hyprctl setcursor {theme} {pixels}
+Appearance|Qt 6 application style and fonts|qt6ct
+Fonts|List installed font families|fc-list : family
+Fonts|Find matching typeface|fc-match {family}
+Fonts|Refresh font cache|fc-cache -f
+Fonts|GTK interface font and size|gsettings set org.gnome.desktop.interface font-name {font-and-size}
+Fonts|GTK document font and size|gsettings set org.gnome.desktop.interface document-font-name {font-and-size}
+Fonts|GTK monospace code font and size|gsettings set org.gnome.desktop.interface monospace-font-name {font-and-size}
+Fonts|GTK text scaling factor|gsettings set org.gnome.desktop.interface text-scaling-factor {factor}
+Fonts|GTK reset text size|gsettings reset org.gnome.desktop.interface text-scaling-factor
+Desktop|Edit Hyprland shortcuts, gestures and startup apps|xdg-open {config}/hypr/hyprland.lua
+Desktop|Edit autostart applications at login|xdg-open {config}/autostart
+Desktop|Inspect startup programs and user services|systemctl --user list-unit-files --state=enabled
+Desktop|Hyprland window gaps inside|hyprctl eval 'hl.config({general={gaps_in={pixels}}})'
+Desktop|Hyprland window gaps outside|hyprctl eval 'hl.config({general={gaps_out={pixels}}})'
+Desktop|Hyprland border width|hyprctl eval 'hl.config({general={border_size={pixels}}})'
+Desktop|Hyprland rounded window corners|hyprctl eval 'hl.config({decoration={rounding={pixels}}})'
+Desktop|Hyprland click to focus|hyprctl eval 'hl.config({input={follow_mouse=0}})'
+Desktop|Hyprland focus follows mouse|hyprctl eval 'hl.config({input={follow_mouse=1}})'
+Desktop|GNOME fixed workspace count|gsettings set org.gnome.desktop.wm.preferences num-workspaces {count}
+Display|Hyprland resolution and refresh rate|hyprctl eval 'hl.monitor({output="{monitor}",mode="{resolution}"})'
+Display|Hyprland monitor scaling and HiDPI|hyprctl eval 'hl.monitor({output="{monitor}",scale={factor}})'
+Display|Hyprland arrange monitor coordinates|hyprctl eval 'hl.monitor({output="{monitor}",position="{position}"})'
+Display|Hyprland normal landscape orientation|hyprctl eval 'hl.monitor({output="{monitor}",transform=0})'
+Display|Hyprland rotate portrait 90 degrees|hyprctl eval 'hl.monitor({output="{monitor}",transform=1})'
+Display|Hyprland rotate upside down|hyprctl eval 'hl.monitor({output="{monitor}",transform=2})'
+Display|Hyprland rotate portrait 270 degrees|hyprctl eval 'hl.monitor({output="{monitor}",transform=3})'
+Display|Night light color temperature in Kelvin|hyprctl hyprsunset temperature {kelvin}
+Display|Edit night light schedule|xdg-open {config}/hypr/hyprsunset.conf
+Display|List color managed devices|colormgr get-devices
+Display|List ICC color profiles|colormgr get-profiles
+Display|Import ICC color profile|colormgr import-profile {path}
+Keyboard|List available X11 and XKB layouts|localectl list-x11-keymap-layouts
+Keyboard|Hyprland change keyboard language layout|hyprctl eval 'hl.config({input={kb_layout="{keymap}"}})'
+Keyboard|Hyprland key repeat rate per second|hyprctl eval 'hl.config({input={repeat_rate={count}}})'
+Keyboard|Hyprland key repeat delay in ms|hyprctl eval 'hl.config({input={repeat_delay={milliseconds}}})'
+Keyboard|Set default console layout|!localectl set-keymap {console-keymap}
+Keyboard|Set system X11 keyboard layout|!localectl set-x11-keymap {keymap}
+Keyboard|Configure multilingual input methods|fcitx5-configtool
+Keyboard|Configure IBus language input|ibus-setup
+Mouse|Hyprland pointer speed from -1 to 1|hyprctl eval 'hl.config({input={sensitivity={speed}}})'
+Mouse|Hyprland flat acceleration profile|hyprctl eval 'hl.config({input={accel_profile="flat"}})'
+Mouse|Hyprland adaptive pointer acceleration|hyprctl eval 'hl.config({input={accel_profile="adaptive"}})'
+Mouse|GNOME double click interval|gsettings set org.gnome.desktop.peripherals.mouse double-click {milliseconds}
+Touchpad|Hyprland scrolling speed|hyprctl eval 'hl.config({input={touchpad={scroll_factor={factor}}}})'
+Touchpad|GNOME disable touchpad when mouse attached|gsettings set org.gnome.desktop.peripherals.touchpad send-events disabled-on-external-mouse
+Touchpad|GNOME enable touchpad|gsettings set org.gnome.desktop.peripherals.touchpad send-events enabled
+Input|Inspect mouse, touchpad and drawing tablet capabilities|sudo libinput list-devices
+Input|List game controllers and joysticks|ls /dev/input/by-id
+Notifications|SwayNC open notification history|swaync-client --open-panel
+Notifications|SwayNC enable do not disturb|swaync-client --dnd-on
+Notifications|SwayNC disable do not disturb|swaync-client --dnd-off
+Notifications|SwayNC check do not disturb|swaync-client --get-dnd
+Notifications|SwayNC clear notification history|!swaync-client --close-all
+Notifications|SwayNC edit application rules and placement|xdg-open {config}/swaync/config.json
+Notifications|SwayNC reload configuration|swaync-client --reload-config
+Notifications|Send test banner|notify-send Test
+Accessibility|Hyprland magnify screen 2x|hyprctl eval 'hl.config({cursor={zoom_factor=2}})'
+Accessibility|Hyprland reset screen zoom|hyprctl eval 'hl.config({cursor={zoom_factor=1}})'
+Accessibility|Start Orca screen reader|orca
+Accessibility|GNOME large text|gsettings set org.gnome.desktop.interface text-scaling-factor 1.25
+Accessibility|GNOME keyboard slow keys delay|gsettings set org.gnome.desktop.a11y.keyboard slowkeys-delay {milliseconds}
+Power|List supported energy profiles|powerprofilesctl list
+Power|Show applications holding power profiles|powerprofilesctl list-holds
+Power|Edit Hyprland screen blank, lock and suspend timeouts|xdg-open {config}/hypr/hypridle.conf
+Power|Reload Hyprland idle timeouts|systemctl --user restart hypridle.service
+Power|Inspect lid close, sleep and power button policies|systemd-analyze cat-config systemd/logind.conf
+Power|GNOME blank screen after seconds, 0 for never|gsettings set org.gnome.desktop.session idle-delay {seconds}
+Session|Edit Hyprland lock screen appearance|xdg-open {config}/hypr/hyprlock.conf
+Session|GNOME lock delay after blanking in seconds|gsettings set org.gnome.desktop.screensaver lock-delay {seconds}
+Session|Lock current login session|loginctl lock-session
+Session|Switch to another user via display manager|dm-tool switch-to-greeter
+Time|Set local date and time manually|!timedatectl set-time {timestamp}
+Time|Show network time server status|timedatectl timesync-status
+Time|GNOME 24 hour clock|gsettings set org.gnome.desktop.interface clock-format 24h
+Time|GNOME 12 hour clock AM PM|gsettings set org.gnome.desktop.interface clock-format 12h
+Region|List installed languages and regional formats|localectl list-locales
+Region|Show number, currency and date formats|locale
+Region|Set system language for next login|!localectl set-locale LANG={locale}
+Region|Set date and time formatting locale|!localectl set-locale LC_TIME={locale}
+Region|Set numeric formatting locale|!localectl set-locale LC_NUMERIC={locale}
+Accounts|Show local and directory user accounts|getent passwd
+Accounts|Inspect account group memberships|id {username}
+Accounts|Edit personal name and contact information|chfn
+Accounts|Change login shell|chsh
+Accounts|Show password expiration policy|chage -l {username}
+Accounts|Create local user and home directory|!sudo useradd -m {username}
+Accounts|Set account password|!sudo passwd {username}
+Accounts|Add user to a supplementary group|!sudo usermod -aG {group} {username}
+Accounts|Remove user from group|!sudo gpasswd -d {username} {group}
+Accounts|Delete local account but keep home files|!sudo userdel {username}
+Accounts|Enroll fingerprint for login|fprintd-enroll
+Accounts|Verify fingerprint reader|fprintd-verify
+Accounts|KDE online accounts and cloud services|kcmshell6 kcm_kaccounts
+Accounts|KDE password wallet preferences|kcmshell6 kcm_kwallet
+Accounts|Manage GNOME passwords and keys|seahorse
+Privacy|Show Flatpak app permissions|flatpak info --show-permissions {app-ID}
+Privacy|Review portal permissions for apps|flatpak permission-list
+Privacy|Reset application portal permissions|!flatpak permission-reset {app-ID}
+Privacy|Manage Flatpak sandbox permissions|flatseal
+Privacy|Check camera applications|fuser /dev/video0
+Privacy|Check active microphone recording streams|pactl list source-outputs
+Privacy|Clear current Wayland clipboard|wl-copy --clear
+Privacy|Clear clipboard history|!cliphist wipe
+Privacy|GNOME recent file history retention days|gsettings set org.gnome.desktop.privacy recent-files-max-age {days}
+Privacy|GNOME trash and temporary file retention days|gsettings set org.gnome.desktop.privacy old-files-age {days}
+Storage|Open home directory|xdg-open {home}
+Storage|Browse recycle bin|gio open trash:///
+Storage|Empty trash permanently|!gio trash --empty
+Storage|List removable drives and network mounts|gio mount -l
+Storage|Connect network share SMB or SFTP|gio mount {URI}
+Storage|Eject removable disk safely|udisksctl power-off -b {device}
+Storage|Disk partitions and filesystem management|gnome-disks
+Storage|Inspect scheduled SSD trimming|systemctl status fstrim.timer
+Storage|Enable weekly SSD trimming|systemctl enable --now fstrim.timer
+Backup|Configure automatic backups and restore files|deja-dup
+Backup|Open Pika Backup archives|pika-backup
+Backup|List filesystem snapshots|sudo snapper list
+Backup|Create filesystem snapshot|sudo snapper create --description {description}
+Apps|Get default web browser|xdg-settings get default-web-browser
+Apps|Set default web browser|xdg-settings set default-web-browser {desktop-file}
+Apps|Identify MIME file type|xdg-mime query filetype {path}
+Apps|Show default application for MIME type|xdg-mime query default {MIME}
+Apps|Set default application for MIME type|xdg-mime default {desktop-file} {MIME}
+Apps|List background Flatpak apps|flatpak ps
+Apps|Show Flatpak software sources|flatpak remotes
+Apps|Install application from Flathub|flatpak install flathub {app-ID}
+Apps|Uninstall Flatpak application|!flatpak uninstall {app-ID}
+Apps|Free space by removing unused runtimes|!flatpak uninstall --unused
+Printing|List printers, default and print jobs|lpstat -t
+Printing|Discover network printers|lpinfo -v
+Printing|Add or configure printers and drivers|system-config-printer
+Printing|Set default printer|lpoptions -d {printer}
+Printing|Show paper size and duplex options|lpoptions -p {printer} -l
+Printing|Set default paper size|lpoptions -p {printer} -o media={paper}
+Printing|Enable double sided printing|lpoptions -p {printer} -o sides=two-sided-long-edge
+Printing|Set single sided printing|lpoptions -p {printer} -o sides=one-sided
+Printing|Cancel print job|!cancel {job-ID}
+Printing|Resume printer queue|sudo cupsenable {printer}
+Printing|Pause printer queue|!sudo cupsdisable {printer}
+Printing|List document scanners|scanimage -L
+Printing|Scan document|simple-scan
+Camera|List webcams and video devices|v4l2-ctl --list-devices
+Camera|Show camera resolutions and frame rates|v4l2-ctl --list-formats-ext
+Camera|List exposure, focus and white balance controls|v4l2-ctl --list-ctrls
+Camera|Set webcam control value|v4l2-ctl --set-ctrl {control}={number}
+Audio|Show default speaker volume and mute|wpctl get-volume @DEFAULT_AUDIO_SINK@
+Audio|Show microphone gain and mute|wpctl get-volume @DEFAULT_AUDIO_SOURCE@
+Audio|Test left and right stereo speakers|speaker-test -c 2 -t wav -l 1
+Audio|Set left and right speaker balance|pactl set-sink-volume @DEFAULT_SINK@ {left}% {right}%
+Audio|Select sound card profile HDMI or analog|pactl set-card-profile {card} {profile-name}
+Audio|Select output port headphones or speakers|pactl set-sink-port {sink} {port}
+Audio|Set application playback volume|pactl set-sink-input-volume {stream} {percent}%
+Audio|Move playing app to another device|pactl move-sink-input {stream} {sink}
+Audio|Adjust hardware mixer levels|alsamixer
+Audio|Inspect audio routing graph|qpwgraph
+Bluetooth|Inspect paired device battery and services|bluetoothctl info {MAC}
+Bluetooth|List connected devices|bluetoothctl devices Connected
+Bluetooth|Make computer discoverable|bluetoothctl discoverable on
+Bluetooth|Hide computer from discovery|bluetoothctl discoverable off
+Bluetooth|Revoke device trust|bluetoothctl untrust {MAC}
+Network|Show active profiles|nmcli connection show --active
+Network|Edit WiFi, Ethernet, VPN and proxy profiles|nm-connection-editor
+Network|Connect Ethernet or wireless interface|nmcli device connect {interface}
+Network|Disconnect network adapter|!nmcli device disconnect {interface}
+Network|Enable automatic connection|nmcli connection modify id {profile} connection.autoconnect yes
+Network|Disable automatic connection|nmcli connection modify id {profile} connection.autoconnect no
+Network|Set metered connection data saving|nmcli connection modify id {profile} connection.metered yes
+Network|Remove metered connection limit|nmcli connection modify id {profile} connection.metered no
+Network|Set manual static IPv4 address and gateway|!nmcli connection modify id {profile} ipv4.method manual ipv4.addresses {CIDR} ipv4.gateway {gateway}
+Network|Restore automatic IPv4 DHCP|!nmcli connection modify id {profile} ipv4.method auto ipv4.addresses '' ipv4.gateway ''
+Network|Enable automatic IPv6|nmcli connection modify id {profile} ipv6.method auto
+Network|Disable IPv6 on profile|!nmcli connection modify id {profile} ipv6.method disabled
+Network|Apply saved network profile changes|!nmcli device reapply {interface}
+Network|Set network route priority|nmcli connection modify id {profile} ipv4.route-metric {metric}
+Network|Enable airplane mode all radios off|!rfkill block all
+Network|Disable airplane mode unblock radios|rfkill unblock all
+Network|Show mobile broadband modems|mmcli -L
+WiFi|Forget saved network profile|!nmcli connection delete id {profile}
+WiFi|Join hidden network|nmcli --ask device wifi connect {SSID} hidden yes
+WiFi|Start personal hotspot with generated password|!nmcli device wifi hotspot ssid {SSID}
+WiFi|Stop default hotspot|nmcli connection down id Hotspot
+WiFi|Show connected network QR code and password|!nmcli device wifi show-password
+VPN|Show private tunnel status|nordvpn status
+VPN|Import WireGuard configuration|nmcli connection import type wireguard file {path}
+VPN|Import OpenVPN configuration|nmcli connection import type openvpn file {path}
+Proxy|KDE configure network proxy settings|kcmshell6 kcm_proxy
+Proxy|GNOME disable web proxy|gsettings set org.gnome.system.proxy mode none
+Proxy|GNOME automatic proxy discovery|gsettings set org.gnome.system.proxy mode auto
+Proxy|GNOME proxy configuration PAC URL|gsettings set org.gnome.system.proxy autoconfig-url {URL}
+Proxy|GNOME set HTTP proxy host|gsettings set org.gnome.system.proxy.http host {host}
+Proxy|GNOME set HTTP proxy port|gsettings set org.gnome.system.proxy.http port {port}
+Proxy|GNOME enable manual proxy|gsettings set org.gnome.system.proxy mode manual
+Sharing|Inspect local network service discovery|avahi-browse -at
+Sharing|Check remote login SSH service|systemctl status sshd.service
+Sharing|List Samba shared folders|net usershare list
+Sharing|GNOME remote desktop status|grdctl status
+Sharing|GNOME disable remote desktop|grdctl rdp disable
+Firewall|Show active firewalld zones|firewall-cmd --get-active-zones
+Firewall|Show firewall services and ports|firewall-cmd --list-all
+Firewall|Configure network firewall policies|firewall-config
+Firewall|Show uncomplicated firewall status|sudo ufw status verbose
+System|About this Linux installation|cat /etc/os-release
+System|List installed firmware devices|fwupdmgr get-devices
+System|Refresh firmware update metadata|fwupdmgr refresh
+System|Check available Arch package updates|checkupdates
+EOF
+
+    local category label schema key setting
+    while IFS='|' read -r category label schema key; do
+        printf '%s|GNOME enable %s|gsettings set org.gnome.%s %s true\n' "$category" "$label" "$schema" "$key"
+        printf '%s|GNOME disable %s|gsettings set org.gnome.%s %s false\n' "$category" "$label" "$schema" "$key"
+    done <<'EOF'
+Appearance|animations|desktop.interface|enable-animations
+Appearance|overlay scrollbars|desktop.interface|overlay-scrolling
+Appearance|battery percentage|desktop.interface|show-battery-percentage
+Time|clock seconds|desktop.interface|clock-show-seconds
+Time|date in clock|desktop.interface|clock-show-date
+Time|weekday in clock|desktop.interface|clock-show-weekday
+Time|automatic time zone|desktop.datetime|automatic-timezone
+Notifications|popup banners|desktop.notifications|show-banners
+Notifications|lock screen notifications|desktop.notifications|show-in-lock-screen
+Audio|system alert sounds|desktop.sound|event-sounds
+Audio|input feedback sounds|desktop.sound|input-feedback-sounds
+Audio|volume above 100 percent|desktop.sound|allow-volume-above-100-percent
+Keyboard|key repeat|desktop.peripherals.keyboard|repeat
+Keyboard|blinking text cursor|desktop.interface|cursor-blink
+Mouse|left handed button swap|desktop.peripherals.mouse|left-handed
+Mouse|natural scrolling|desktop.peripherals.mouse|natural-scroll
+Mouse|middle click emulation|desktop.peripherals.mouse|middle-click-emulation
+Touchpad|tap to click|desktop.peripherals.touchpad|tap-to-click
+Touchpad|natural scrolling|desktop.peripherals.touchpad|natural-scroll
+Touchpad|two finger scrolling|desktop.peripherals.touchpad|two-finger-scrolling-enabled
+Touchpad|edge scrolling|desktop.peripherals.touchpad|edge-scrolling-enabled
+Touchpad|tap and drag|desktop.peripherals.touchpad|tap-and-drag
+Touchpad|palm rejection while typing|desktop.peripherals.touchpad|disable-while-typing
+Accessibility|high contrast|desktop.a11y.interface|high-contrast
+Accessibility|screen reader|desktop.a11y.applications|screen-reader-enabled
+Accessibility|screen magnifier zoom|desktop.a11y.applications|screen-magnifier-enabled
+Accessibility|on screen keyboard|desktop.a11y.applications|screen-keyboard-enabled
+Accessibility|sticky keys|desktop.a11y.keyboard|stickykeys-enable
+Accessibility|slow keys|desktop.a11y.keyboard|slowkeys-enable
+Accessibility|bounce keys|desktop.a11y.keyboard|bouncekeys-enable
+Accessibility|keypad mouse keys|desktop.a11y.keyboard|mousekeys-enable
+Accessibility|locate pointer with Ctrl|desktop.interface|locate-pointer
+Accessibility|visual alerts flash screen|desktop.wm.preferences|visual-bell
+Session|automatic screen lock|desktop.screensaver|lock-enabled
+Privacy|location services|system.location|enabled
+Privacy|camera blocking|desktop.privacy|disable-camera
+Privacy|microphone blocking|desktop.privacy|disable-microphone
+Privacy|recent file history|desktop.privacy|remember-recent-files
+Privacy|app usage history|desktop.privacy|remember-app-usage
+Privacy|automatic trash cleanup|desktop.privacy|remove-old-trash-files
+Privacy|temporary file cleanup|desktop.privacy|remove-old-temp-files
+Privacy|USB protection|desktop.privacy|usb-protection
+Storage|automatic mount removable drives|desktop.media-handling|automount
+Storage|open folder on media insertion|desktop.media-handling|automount-open
+Storage|block autorun for removable media|desktop.media-handling|autorun-never
+EOF
+
+    while IFS='|' read -r category label setting; do
+        printf "%s|Hyprland enable %s|hyprctl eval 'hl.config({%s})'\n" "$category" "$label" "${setting/VALUE/true}"
+        printf "%s|Hyprland disable %s|hyprctl eval 'hl.config({%s})'\n" "$category" "$label" "${setting/VALUE/false}"
+    done <<'EOF'
+Appearance|animations|animations={enabled=VALUE}
+Appearance|window shadows|decoration={shadow={enabled=VALUE}}
+Appearance|background blur|decoration={blur={enabled=VALUE}}
+Mouse|left handed button swap|input={left_handed=VALUE}
+Mouse|natural scrolling|input={natural_scroll=VALUE}
+Touchpad|middle button emulation|input={touchpad={middle_button_emulation=VALUE}}
+Touchpad|natural scrolling|input={touchpad={natural_scroll=VALUE}}
+Touchpad|tap to click|input={touchpad={["tap-to-click"]=VALUE}}
+Touchpad|palm rejection while typing|input={touchpad={disable_while_typing=VALUE}}
+Touchpad|tap and drag|input={touchpad={["tap-and-drag"]=VALUE}}
+EOF
+
+    local mime
+    while IFS='|' read -r label mime; do
+        printf 'Apps|Show default %s|xdg-mime query default %s\n' "$label" "$mime"
+        printf 'Apps|Set default %s|xdg-mime default {desktop-file} %s\n' "$label" "$mime"
+    done <<'EOF'
+email client|x-scheme-handler/mailto
+calendar|text/calendar
+file manager|inode/directory
+text editor|text/plain
+PDF reader|application/pdf
+photo viewer for JPEG|image/jpeg
+image viewer for PNG|image/png
+music player for MP3|audio/mpeg
+video player for MP4|video/mp4
+archive manager for ZIP|application/zip
+EOF
+
+    local scope flag
+    for scope in system user; do
+        flag=--$scope
+        cat <<EOF
+Systemd|List $scope services including inactive|systemctl $flag list-units --all --type=service
+Systemd|Show failed $scope units|systemctl $flag --failed
+Systemd|Check $scope startup enablement|systemctl $flag list-unit-files
+Systemd|List scheduled $scope timers|systemctl $flag list-timers --all
+Systemd|List $scope sockets|systemctl $flag list-sockets
+Systemd|Reload $scope unit files|systemctl $flag daemon-reload
+Systemd|Inspect $scope service status|systemctl $flag status {unit}
+Systemd|Show $scope unit file and overrides|systemctl $flag cat {unit}
+Systemd|Inspect $scope unit properties|systemctl $flag show {unit}
+Systemd|Trace $scope service dependencies|systemctl $flag list-dependencies {unit}
+Systemd|Edit $scope unit override|systemctl $flag edit {unit}
+Systemd|Start $scope service now|systemctl $flag start {unit}
+Systemd|Stop $scope service now|!systemctl $flag stop {unit}
+Systemd|Restart $scope service|!systemctl $flag restart {unit}
+Systemd|Reload $scope service configuration|systemctl $flag reload {unit}
+Systemd|Enable $scope service at startup|systemctl $flag enable {unit}
+Systemd|Disable $scope service at startup|!systemctl $flag disable {unit}
+Systemd|Clear $scope unit failure state|systemctl $flag reset-failed {unit}
+Journal|Follow live $scope logs|journalctl $flag -f
+Journal|Read $scope service logs|journalctl $flag -u {unit}
+Journal|Follow live $scope service logs|journalctl $flag -f -u {unit}
+EOF
+    done
+}
+
+mode=run
+case ${1:-} in
+    --list) mode=list; shift ;;
+    --dry-run) mode=preview; shift ;;
+    -h|--help)
+        echo 'Usage: sys-fzf [--dry-run] [initial search ...] | --list'
+        exit ;;
+esac
+
+rows=()
+while IFS='|' read -r group description command; do
+    row="${command#!} # $group: $description"
+    if [[ $command == '!'* ]]; then row+=' [confirm]'; fi
+    rows+=("$row")
+done < <(catalog)
+
+if [[ $mode == list ]]; then
+    printf '%s\n' "${rows[@]}"
+    exit
+fi
+
+options=()
+if (( $# )); then options+=(--query="$*"); fi
+selection=$(printf '%s\n' "${rows[@]}" | fzf "${options[@]}")
+# Only execute a single catalog entry, even with custom fzf bindings.
+for row in "${rows[@]}"; do
+    [[ $selection == "$row" ]] && break
+done
+[[ $selection == "$row" ]] || exit 1
+template=${selection%% # *}
+read -ra argv <<< "$template"
+
+resolve_field() {
+    local field=$1 value
+    case $field in
+        home) value=$HOME ;;
+        config) value=${XDG_CONFIG_HOME:-$HOME/.config} ;;
+        desktop-file)
+            value=$(
+                for dir in "${XDG_DATA_HOME:-$HOME/.local/share}" /usr/local/share /usr/share \
+                    "$HOME/.local/share/flatpak/exports/share" /var/lib/flatpak/exports/share; do
+                    if [[ -d $dir/applications ]]; then
+                        find "$dir/applications" -maxdepth 1 -name '*.desktop' -printf '%f\n'
+                    fi
+                done | sort -u | fzf
+            ) ;;
+        profile) value=$(nmcli --escape no -g NAME connection show | fzf) ;;
+        printer) value=$(LC_ALL=C lpstat -p | awk '$1=="printer" {print $2}' | fzf) ;;
+        locale) value=$(localectl list-locales | fzf) ;;
+        keymap) value=$(localectl list-x11-keymap-layouts | fzf) ;;
+        console-keymap) value=$(localectl list-keymaps | fzf) ;;
+        accent) value=$(gsettings range org.gnome.desktop.interface accent-color | sed "1d;s/'//g" | fzf) ;;
+        stream) value=$(pactl list short sink-inputs | fzf | cut -f1) ;;
+        unit)
+            value=$(
+                {
+                    systemctl "${argv[1]}" list-units --all --plain --no-legend --no-pager
+                    systemctl "${argv[1]}" list-unit-files --no-legend --no-pager
+                } | awk '!seen[$1]++ {print $1}' | fzf
+            ) ;;
+        zone) value=$(timedatectl list-timezones | fzf) ;;
+        battery) value=$(upower -e | grep '/battery_' | fzf) ;;
+        sink|source|card)
+            value=$(pactl list short "${field}s" | fzf | cut -f2) ;;
+        interface) value=$(nmcli -g DEVICE device status | fzf) ;;
+        region) value=$(slurp) ;;
+        window) value=$(hyprctl activewindow -j | jq -er 'select(.at and .size) | "\(.at[0]),\(.at[1]) \(.size[0])x\(.size[1])"') ;;
+        file.mp4|file.gif) value="$HOME/screen-$(date +%Y%m%d-%H%M%S).${field#*.}" ;;
+        internal|external|monitor|workspace)
+            if [[ $field == workspace ]]; then
+                value=$(hyprctl activeworkspace -j | jq -er '.name')
+            else
+                value=$(hyprctl monitors all -j | jq -r --arg kind "$field" '
+                    .[].name | select($kind == "monitor" or
+                    (test("^(eDP|LVDS|DSI)-") == ($kind == "internal")))' | fzf)
+            fi
+            # These names are embedded in a Hyprland Lua string.
+            [[ $value =~ ^[a-zA-Z0-9_.:-]+$ ]] || exit 2 ;;
+        percent|left|right)
+            read -r -p "$field (0-100%): " value
+            value=${value%%%}
+            [[ $value =~ ^(100|[0-9]{1,2})$ ]] || exit 2 ;;
+        speed) read -r -p 'Pointer speed (-1 to 1): ' value ;;
+        resolution) read -r -p 'Mode (e.g. 1920x1080@60): ' value ;;
+        position) read -r -p 'Position (e.g. 1920x0): ' value ;;
+        *) IFS= read -r -e -p "$field: " value ;;
+    esac
+    # Only allow numeric literals and simple identifiers in Hyprland Lua.
+    case $field in
+        speed) [[ $value =~ ^-?(1(\.0+)?|0(\.[0-9]+)?)$ ]] || exit 2 ;;
+        factor) [[ $value =~ ^[0-9]+(\.[0-9]+)?$ && $value =~ [1-9] ]] || exit 2 ;;
+        pixels|count|milliseconds|seconds|days|kelvin) [[ $value =~ ^[0-9]+$ ]] || exit 2 ;;
+        resolution) [[ $value =~ ^[0-9]+x[0-9]+(@[0-9]+(\.[0-9]+)?)?$ ]] || exit 2 ;;
+        position) [[ $value =~ ^-?[0-9]+x-?[0-9]+$ ]] || exit 2 ;;
+        keymap) [[ $value =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2 ;;
+        *) [[ $value != -* ]] || exit 2 ;;
+    esac
+    if [[ -z $value || $value == *$'\n'* ]]; then
+        echo 'Expected one nonempty value.' >&2
+        exit 2
+    fi
+    printf '%s' "$value"
+}
+
+# Only expand placeholders in the original tokens, never in user input.
+for i in "${!argv[@]}"; do
+    token=${argv[i]}
+    if [[ $token == \'*\' ]]; then token=${token:1:-1}; fi
+    argv[i]=''
+    while [[ $token =~ \{([a-zA-Z0-9._-]+)\} ]]; do
+        match=${BASH_REMATCH[0]}
+        value=$(resolve_field "${BASH_REMATCH[1]}")
+        argv[i]+="${token%%"$match"*}$value"
+        token=${token#*"$match"}
+    done
+    argv[i]+=$token
+done
+
+printf -v line '%q ' "${argv[@]}"
+printf '%s # %s\n' "${line% }" "${selection#*# }"
+if [[ $mode == preview ]]; then exit; fi
+if [[ $selection == *' [confirm]' ]]; then
+    read -r -p 'Run this command? [y/N] ' answer
+    [[ $answer == [yY] ]] || exit 0
+fi
+exec "${argv[@]}"

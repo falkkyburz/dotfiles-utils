@@ -1,4 +1,4 @@
-#include "sys_command.h"
+#include "imgui_app.h"
 
 #include <SDL.h>
 
@@ -12,15 +12,17 @@ int main()
     // of reflecting the selected mode.
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1");
 
-    const std::string state = ui::readCommandOutput(ui::sysCommand("idle status"));
-    if (state != "keepawake" && state != "allowidle") {
+    const std::string state = ui::readCommandOutput("systemctl --user is-active keep-awake.service");
+    if (state != "active" && state != "inactive") {
         std::fputs("idle-menu: failed to read idle status\n", stderr);
     }
     return ui::runButtonMenu(
         "idle-menu", 240, 160,
         {
-            {"Keep Awake", [] { ui::commandSucceeded(ui::sysCommand("idle keepawake")); }, state == "keepawake"},
-            {"Allow Idle", [] { ui::commandSucceeded(ui::sysCommand("idle allowidle")); }, state == "allowidle"},
+            {"Keep Awake", [] {
+                ui::commandSucceeded("systemd-run --user --unit=keep-awake --collect systemd-inhibit --what=idle sleep infinity");
+            }, state == "active"},
+            {"Allow Idle", [] { ui::commandSucceeded("systemctl --user stop keep-awake.service"); }, state == "inactive"},
         },
-        state == "keepawake" ? 0 : 1);
+        state == "active" ? 0 : 1);
 }

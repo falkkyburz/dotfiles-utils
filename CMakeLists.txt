@@ -171,8 +171,7 @@ install(FILES clocks.desktop
     DESTINATION share/applications
 )
 
-install(PROGRAMS sys-fzf bluetooth-doctor DESTINATION bin)
-configure_file(sys-fzf sys-fzf COPYONLY)
+install(PROGRAMS bluetooth-doctor DESTINATION bin)
 
 install(DIRECTORY sound
     DESTINATION share/clocks

@@ -23,7 +23,6 @@ The CMake project also defaults the install prefix to `$HOME/.local`. If no buil
 
 ## Installed Tools
 
-- `sys-fzf` (searchable settings and administration commands)
 - `bluetooth-doctor`
 - `lock-menu`
 - `power-menu`
@@ -35,34 +34,6 @@ The CMake project also defaults the install prefix to `$HOME/.local`. If no buil
 - `minibar`
 - `screenfreeze`
 - `battery-daemon`
-
-## Settings and administration
-
-With `fzf` installed, run `./sys-fzf` from the checkout or add this to
-`~/.zshrc` after installing:
-
-```zsh
-alias s='sys-fzf'
-```
-
-```sh
-s                       # Search all commands and descriptions
-s touchpad              # Start with a query
-s --dry-run audio       # Print the resolved command instead of running it
-s --list                # Print the catalog without opening fzf
-```
-
-The picker uses your regular fzf settings. Each line is a command followed by
-a searchable Bash comment. Enter selects a command, `{fields}` prompt for
-values or open a second picker, and `[confirm]` means you will be asked before
-execution. Esc cancels.
-
-The catalog includes optional tools even if they aren't installed. Hyprland
-`hyprctl eval` changes are temporary; edit the configuration for persistent
-changes. GNOME settings require the corresponding GSettings schemas and
-only affect applications or desktops that use them. The graphical idle and
-recording menus share `keep-awake.service` and `screen-record.service` with
-the palette, so you can start in one and stop in the other.
 
 ## Hyprland Lua Example
 

@@ -691,7 +691,39 @@ int main(int argc, char** argv) {
     wl_display_roundtrip(a.display);
 
     int wl_fd = wl_display_get_fd(a.display);
-    int stdin_fd = fileno(stdin);
+    int stdin_fd = STDIN_FILENO;
+    std::string stdin_buffer;
+    char stdin_chunk[4096];
+
+    // Read raw bytes from stdin instead of using std::getline on std::cin.
+    // iostreams/stdio may pull ahead into their own buffer, which hides later
+    // lines from poll() until more writes arrive on the pipe.
+    auto read_stdin = [&]() {
+        ssize_t n = read(stdin_fd, stdin_chunk, sizeof(stdin_chunk));
+        if (n < 0) {
+            if (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK) return;
+            a.running = false;
+            return;
+        }
+        if (n == 0) {
+            if (!stdin_buffer.empty()) {
+                update_bar_text(a, stdin_buffer);
+                stdin_buffer.clear();
+            }
+            a.running = false;
+            return;
+        }
+
+        stdin_buffer.append(stdin_chunk, static_cast<size_t>(n));
+        size_t start = 0;
+        while (true) {
+            size_t newline = stdin_buffer.find('\n', start);
+            if (newline == std::string::npos) break;
+            update_bar_text(a, stdin_buffer.substr(start, newline - start));
+            start = newline + 1;
+        }
+        if (start > 0) stdin_buffer.erase(0, start);
+    };
 
     while (a.running) {
         apply_pending_bar_shows(a);
@@ -718,13 +750,8 @@ int main(int argc, char** argv) {
             wl_display_dispatch_pending(a.display);
         }
 
-        if (fds[1].revents & POLLIN) {
-            std::string line;
-            if (!std::getline(std::cin, line)) {
-                a.running = false;
-            } else {
-                update_bar_text(a, line);
-            }
+        if (fds[1].revents & (POLLIN | POLLHUP | POLLERR)) {
+            read_stdin();
         }
     }
 
